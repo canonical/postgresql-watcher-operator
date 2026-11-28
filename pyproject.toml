@@ -55,10 +55,6 @@ tomli-w = "^1.2.0"
 optional = true
 
 [tool.poetry.group.integration.dependencies]
-# single-kernel itself (bare, no extra) is installed via the shared single-kernel
-# group (see tox.ini); the tests only import its pure-stdlib config.literals.
-# psycopg2-binary provides the psycopg2 module the tests import without building
-# the source psycopg2 the lib's postgresql extra would pull in.
 pytest = "^9.2.0"
 jubilant = "^1.14.0"
 tenacity = "*"
@@ -69,6 +65,7 @@ tomli = "^2.4.1"
 tomli-w = "^1.2.0"
 pysyncobj = "*"
 postgresql-charms-single-kernel = "*"
+requests = "^2.34.2"
 
 [tool.poetry.group.build-refresh-version]
 optional = true
