@@ -24,6 +24,7 @@ postgresql-charms-single-kernel = "16.3.29"
 # data_platform_libs/v0/data_models.py
 pydantic = "*"
 httpx = "*"
+data-platform-helpers = ">=0.1.7"
 charmlibs-pathops = ">=1.0.1"
 tomli = "^2.4.1"
 
@@ -45,8 +46,7 @@ optional = true
 
 [tool.poetry.group.unit.dependencies]
 coverage = { extras = ["toml"], version = "^7.16.2" }
-pytest = "^9.1.1"
-pytest-asyncio = "*"
+pytest = "*"
 parameterized = "^0.9.0"
 jsonschema = "^4.26.0"
 tomli-w = "^1.2.0"
@@ -60,7 +60,6 @@ optional = true
 # psycopg2-binary provides the psycopg2 module the tests import without building
 # the source psycopg2 the lib's postgresql extra would pull in.
 pytest = "^9.2.0"
-pytest-operator = "^0.43.2"
 jubilant = "^1.14.0"
 tenacity = "*"
 psycopg2-binary = "^2.9.13"
