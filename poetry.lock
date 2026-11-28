@@ -449,18 +449,15 @@ ops = ">=2.19,<4"
 
 [[package]]
 name = "charmlibs-snap"
-version = "1.0.1.post0"
+version = "2.2.0"
 description = "The charmlibs.snap package."
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "charmlibs_snap-1.0.1.post0-py3-none-any.whl", hash = "sha256:655041096952c63e92c8d25a6183149f0594d4888be4be62a9635cb96897aa01"},
-    {file = "charmlibs_snap-1.0.1.post0.tar.gz", hash = "sha256:1e8da752ee405aa981665da8c4772016236baf80d2d902b02ec8c1c640fb2844"},
+    {file = "charmlibs_snap-2.2.0-py3-none-any.whl", hash = "sha256:d88b171a4974a9a0b006f971d640d29917efea2e10d115a6e9f689be7d97efde"},
+    {file = "charmlibs_snap-2.2.0.tar.gz", hash = "sha256:b97dc8737f992bfbaf8f30df0cc0a47cb42c5b9887ecb6c29c0eb8e0789e367b"},
 ]
-
-[package.dependencies]
-opentelemetry-api = "*"
 
 [[package]]
 name = "charmlibs-systemd"
@@ -1756,7 +1753,7 @@ version = "1.45.2"
 description = "OpenTelemetry Python API"
 optional = false
 python-versions = ">=3.10"
-groups = ["main", "charm-libs", "integration"]
+groups = ["main", "charm-libs"]
 files = [
     {file = "opentelemetry_api-1.45.2-py3-none-any.whl", hash = "sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34"},
     {file = "opentelemetry_api-1.45.2.tar.gz", hash = "sha256:d7b0008e21e5fd61cbe7a7f34ca3b6905a78ab677d9bc395e299359c75cda6b4"},
@@ -1771,7 +1768,7 @@ version = "3.9.0"
 description = "The Python library behind great charms"
 optional = false
 python-versions = ">=3.10"
-groups = ["main", "charm-libs", "integration"]
+groups = ["main", "charm-libs"]
 files = [
     {file = "ops-3.9.0-py3-none-any.whl", hash = "sha256:2dc7a77edae408886ccd348be590df0e03589dfe5e3e115e238d5746850eed0c"},
     {file = "ops-3.9.0.tar.gz", hash = "sha256:f8fd7fa05359e9fc057663b1a652602f5803db0b37e1bbfe9b63971c54e4b3b3"},
@@ -1889,26 +1886,24 @@ files = [
 
 [[package]]
 name = "postgresql-charms-single-kernel"
-version = "16.3.24"
+version = "16.3.29"
 description = "Shared and reusable code for PostgreSQL-related charms"
 optional = false
 python-versions = "<4.0,>=3.8"
 groups = ["main", "integration"]
 files = [
-    {file = "postgresql_charms_single_kernel-16.3.24-py3-none-any.whl", hash = "sha256:9d96a0adfc4079b1c79e05feab2b4e0015a2a504f32fabf7a4e727b0ab70cb2d"},
-    {file = "postgresql_charms_single_kernel-16.3.24.tar.gz", hash = "sha256:36ee72d098800a4ddcfcecb723047cf7bc9ef38f45d29e778720fb5ccaec36a7"},
+    {file = "postgresql_charms_single_kernel-16.3.29-py3-none-any.whl", hash = "sha256:a173adb23a4e6568d8cab7f7de219285a067a375c1c8f92f3a8ffdf8be8cce54"},
+    {file = "postgresql_charms_single_kernel-16.3.29.tar.gz", hash = "sha256:3a32886e05346e17db93158954d7756d0f9c0cd415fcb75cb9b3df69a1335439"},
 ]
 
 [package.dependencies]
-cryptography = ">=42.0.0"
-ops = ">=2.0.0"
 tenacity = ">=9.0.0"
 
 [package.extras]
 db-driver = ["psycopg2 (>=2.9.10)"]
 k8s = ["cosl (>=0.0.53) ; python_full_version >= \"3.12.0\"", "lightkube (>=0.21.0) ; python_full_version >= \"3.12.0\"", "lightkube-models (>=1.28.1.4) ; python_full_version >= \"3.12.0\""]
-postgresql = ["boto3 (>=1.43.85) ; python_full_version >= \"3.12.0\"", "botocore (>=1.43.85) ; python_full_version >= \"3.12.0\"", "charm-refresh ; python_full_version >= \"3.12.0\"", "charmlibs-interfaces-tls-certificates (>=1.8.3) ; python_full_version >= \"3.12.0\"", "charmlibs-pathops (>=1.0.1) ; python_full_version >= \"3.12.0\"", "data-platform-helpers (>=0.1.7) ; python_full_version >= \"3.12.0\"", "httpx ; python_full_version >= \"3.12.0\"", "jinja2 (>=3.1.6) ; python_full_version >= \"3.12.0\"", "jsonschema (>=4.0.0) ; python_full_version >= \"3.12.0\"", "ops[tracing] (>=2.0.0) ; python_full_version >= \"3.12.0\"", "pydantic (>=2.0) ; python_full_version >= \"3.12.0\"", "requests ; python_full_version >= \"3.12.0\"", "tomli ; python_full_version >= \"3.12.0\""]
-vm = ["charmlibs-snap (>=1.0.1,<2) ; python_full_version >= \"3.12.0\"", "charmlibs-systemd (>=1.0.0.post0) ; python_full_version >= \"3.12.0\"", "cosl (>=0.0.53) ; python_full_version >= \"3.12.0\"", "psutil (>=7.2.2) ; python_full_version >= \"3.12.0\"", "pysyncobj (>=0.3.15) ; python_full_version >= \"3.12.0\""]
+postgresql = ["boto3 (>=1.43.85) ; python_full_version >= \"3.12.0\"", "botocore (>=1.43.85) ; python_full_version >= \"3.12.0\"", "charm-refresh ; python_full_version >= \"3.12.0\"", "charmlibs-interfaces-tls-certificates (>=1.8.3) ; python_full_version >= \"3.12.0\"", "charmlibs-pathops (>=1.0.1) ; python_full_version >= \"3.12.0\"", "cryptography (>=42.0.0) ; python_full_version >= \"3.12.0\"", "data-platform-helpers (>=0.1.7) ; python_full_version >= \"3.12.0\"", "httpx ; python_full_version >= \"3.12.0\"", "jinja2 (>=3.1.6) ; python_full_version >= \"3.12.0\"", "jsonschema (>=4.0.0) ; python_full_version >= \"3.12.0\"", "ops[tracing] (>=2.0.0) ; python_full_version >= \"3.12.0\"", "pydantic (>=2.0) ; python_full_version >= \"3.12.0\"", "requests ; python_full_version >= \"3.12.0\"", "tomli ; python_full_version >= \"3.12.0\""]
+vm = ["charmlibs-snap (>=2.0.0,<3) ; python_full_version >= \"3.12.0\"", "charmlibs-systemd (>=1.0.0.post0) ; python_full_version >= \"3.12.0\"", "cosl (>=0.0.53) ; python_full_version >= \"3.12.0\"", "psutil (>=7.2.2) ; python_full_version >= \"3.12.0\"", "pysyncobj (>=0.3.15) ; python_full_version >= \"3.12.0\""]
 
 [[package]]
 name = "prompt-toolkit"
@@ -3338,4 +3333,4 @@ h11 = ">=0.16.0,<1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12,<4.0"
-content-hash = "772c93eb90a61c12bb39b257196d1a3e9df0078d7338dd23f12dd7545e7dee2d"
+content-hash = "27fc8aba43557a13f407c040d67905b1bc6f29f408de718eee7822cf8b064e9e"
