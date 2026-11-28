@@ -3,11 +3,14 @@
 # See LICENSE file for licensing details.
 import itertools
 import logging
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg2
 import requests
 import yaml
+from jubilant import Juju, Status, all_agents_idle
 
 METADATA = yaml.safe_load(Path("./metadata.yaml").read_text())
 DATABASE_APP_NAME = "postgresql"
@@ -45,6 +48,26 @@ def db_connect(
     return psycopg2.connect(
         f"dbname='{database}' user='{username}' host='{host}' password='{password}' connect_timeout=10"
     )
+
+
+@contextmanager
+def fast_forward(juju: Juju, interval: str = "10s") -> Generator[None]:
+    """Run update-status hooks every `interval` inside the context (back to 5m on exit)."""
+    juju.model_config({"update-status-hook-interval": interval})
+    try:
+        yield
+    finally:
+        juju.model_config({"update-status-hook-interval": "5m"})
+
+
+def wait_for_apps_status(status_fn: Callable[..., bool], *apps: str) -> Callable[[Status], bool]:
+    """Return a wait condition: agents idle and apps in the status checked by status_fn.
+
+    Args:
+        status_fn: jubilant status function, e.g. jubilant.all_active.
+        apps: the applications to check.
+    """
+    return lambda status: all_agents_idle(status, *apps) and status_fn(status, *apps)
 
 
 ### Ported Mysql jubilant helpers

@@ -22,13 +22,10 @@ import pytest
 from pysyncobj.utility import TcpUtility
 from single_kernel_postgresql.config.literals import RAFT_PARTNER_PREFIX
 from tenacity import Retrying, stop_after_delay, wait_fixed
-from tests.integration.helpers.juju import fast_forward, wait_for_apps_status
 from yaml import safe_load
 
-from ..helpers import DATABASE_APP_NAME
-from .helpers import (
-    APPLICATION_NAME,
-    CHARM_BASE,
+from ..helpers import APPLICATION_NAME, DATABASE_APP_NAME, fast_forward, wait_for_apps_status
+from .high_availability_helpers_new import (
     are_writes_increasing,
     check_writes,
     cut_network_from_unit,
@@ -729,7 +726,6 @@ def test_watcher_production_profile_az_blocked(juju: jubilant.Juju, charm, app_n
             WATCHER_APP_NAME,
             app=production_watcher,
             num_units=1,
-            base=CHARM_BASE,
             channel="16/edge",
             config={"profile": "production"},
         )
@@ -783,7 +779,6 @@ def test_watcher_production_profile_az_blocked(juju: jubilant.Juju, charm, app_n
             WATCHER_APP_NAME,
             app=WATCHER_APP_NAME,
             num_units=1,
-            base=CHARM_BASE,
             channel="16/edge",
             config={"profile": "testing"},
         )
