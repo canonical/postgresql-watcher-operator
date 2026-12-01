@@ -66,6 +66,7 @@ tomli-w = "^1.2.0"
 pysyncobj = "*"
 postgresql-charms-single-kernel = "*"
 requests = "^2.34.2"
+cryptography = "*"
 
 [tool.poetry.group.build-refresh-version]
 optional = true
