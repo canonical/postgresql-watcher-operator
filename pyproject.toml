@@ -8,7 +8,7 @@ requires-poetry = ">=2.0.0"
 [tool.poetry.dependencies]
 python = ">=3.12,<4.0"
 ops = "^3.9.0"
-cryptography ="^50.0.2"
+cryptography ="^51.0.1"
 pgconnstr = "^1.0.1"
 requests = "^2.34.2"
 tenacity = "^9.2.1"
@@ -44,7 +44,7 @@ optional = true
 
 [tool.poetry.group.lint.dependencies]
 codespell = "^2.4.3"
-ty = "^0.0.86"
+ty = "^1.2.0"
 
 [tool.poetry.group.unit]
 optional = true
