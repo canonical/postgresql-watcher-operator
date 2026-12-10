@@ -136,38 +136,12 @@ def verify_raft_cluster_health(
     logger.info("Raft cluster health verified successfully")
 
 
-@pytest.mark.abort_on_fail
-def test_build_and_deploy_stereo_mode(juju: jubilant.Juju, charm, app_name: str) -> None:
+def test_build_and_deploy_stereo_mode(juju: jubilant.Juju, charm) -> None:
     """Build and deploy PostgreSQL in stereo mode with watcher.
 
     Deploys 2 PostgreSQL units and a watcher (same charm, role=watcher),
     then relates them to form a 3-node Raft cluster for quorum.
     """
-    # Check if PostgreSQL is already deployed (e.g., from a previous test run)
-    # If so, verify it's in the expected state or skip deployment
-    if app_name in juju.status().apps:
-        logger.info("PostgreSQL already deployed, checking state...")
-        pg_units = len(juju.status().apps[app_name].units)
-        watcher_deployed = WATCHER_APP_NAME in juju.status().apps
-        test_app_deployed = APPLICATION_NAME in juju.status().apps
-
-        if pg_units == 2 and watcher_deployed and test_app_deployed:
-            logger.info("Stereo mode already deployed with expected state, verifying...")
-            juju.wait(wait_for_apps_status(jubilant.all_active), timeout=300)
-            return
-
-        # If state is incorrect, we need to clean up and redeploy
-        logger.info(f"Unexpected state (pg_units={pg_units}), cleaning up...")
-        for app in [WATCHER_APP_NAME, WATCHER_APP_NAME, APPLICATION_NAME]:
-            if app in juju.status().apps:
-                juju.remove_application(app)
-                juju.wait(
-                    lambda status, app=app: app not in status.apps,
-                    delay=0.5,
-                    successes=1,
-                    timeout=1000,
-                )
-
     with fast_forward(juju):
         # Deploy PostgreSQL with 2 units from the start
         logger.info("Deploying PostgreSQL charm with 2 units...")
@@ -206,7 +180,7 @@ def test_build_and_deploy_stereo_mode(juju: jubilant.Juju, charm, app_name: str)
         # The relation may already exist if deploying into a model with prior state
         logger.info("Relating PostgreSQL to watcher")
         try:
-            juju.integrate(f"{app_name}:watcher-offer", f"{WATCHER_APP_NAME}:watcher")
+            juju.integrate(f"{DATABASE_APP_NAME}:watcher-offer", f"{WATCHER_APP_NAME}:watcher")
         except Exception as e:
             if "already exists" in str(e) or "relation" in str(e).lower():
                 logger.info(f"Watcher relation already exists: {e}")
@@ -215,7 +189,7 @@ def test_build_and_deploy_stereo_mode(juju: jubilant.Juju, charm, app_name: str)
 
         # Relate PostgreSQL to test app
         try:
-            juju.integrate(app_name, f"{APPLICATION_NAME}:database")
+            juju.integrate(DATABASE_APP_NAME, f"{APPLICATION_NAME}:database")
         except Exception as e:
             if "already exists" in str(e) or "relation" in str(e).lower():
                 logger.info(f"Database relation already exists: {e}")
@@ -225,14 +199,11 @@ def test_build_and_deploy_stereo_mode(juju: jubilant.Juju, charm, app_name: str)
         juju.wait(wait_for_apps_status(jubilant.all_active), timeout=1800)
 
     # Verify deployment
-    assert len(juju.status().apps[app_name].units) == 2
+    assert len(juju.status().apps[DATABASE_APP_NAME].units) == 2
     assert len(juju.status().apps[WATCHER_APP_NAME].units) == 1
 
 
-@pytest.mark.abort_on_fail
-def test_replica_shutdown_with_watcher(
-    juju: jubilant.Juju, juju_continuous_writes, app_name: str
-) -> None:
+def test_replica_shutdown_with_watcher(juju: jubilant.Juju, juju_continuous_writes) -> None:
     """Test replica shutdown with watcher providing quorum.
 
     Expected behavior:
@@ -243,13 +214,13 @@ def test_replica_shutdown_with_watcher(
     start_writes(juju)
 
     # Get current cluster roles
-    any_unit = next(iter(juju.status().apps[app_name].units))
+    any_unit = next(iter(juju.status().apps[DATABASE_APP_NAME].units))
     original_roles = get_ha_cluster_roles(juju, any_unit)
     primary = original_roles["primaries"][0]
 
     # Get the replica unit
     replica = None
-    for unit in juju.status().apps[app_name].units:
+    for unit in juju.status().apps[DATABASE_APP_NAME].units:
         if unit != primary:
             replica = unit
             break
@@ -263,38 +234,41 @@ def test_replica_shutdown_with_watcher(
 
     # Wait for the cluster to stabilize after unit removal
     # The primary needs time to reconfigure the cluster and update secrets
-    juju.wait(wait_for_apps_status(jubilant.all_active, app_name), timeout=300, successes=31)
+    juju.wait(
+        wait_for_apps_status(jubilant.all_active, DATABASE_APP_NAME), timeout=300, successes=31
+    )
 
     # Verify writes continue (primary should still be available)
     # With watcher, we should maintain quorum
     are_writes_increasing(juju, down_unit=replica)
 
     # Wait for cluster to stabilize
-    juju.wait(wait_for_apps_status(jubilant.all_active, app_name), timeout=600, successes=31)
+    juju.wait(
+        wait_for_apps_status(jubilant.all_active, DATABASE_APP_NAME), timeout=600, successes=31
+    )
 
     # Scale back up
     logger.info("Scaling back up after replica shutdown")
-    juju.add_unit(app_name, num_units=1)
+    juju.add_unit(DATABASE_APP_NAME, num_units=1)
     juju.wait(wait_for_apps_status(jubilant.all_active), timeout=1500, successes=16)
 
     # Wait for the new replica to become a sync_standby
     # This ensures the cluster is fully ready for the next test
     for attempt in Retrying(stop=stop_after_delay(180), wait=wait_fixed(10), reraise=True):
         with attempt:
-            new_roles = get_ha_cluster_roles(juju, next(iter(juju.status().apps[app_name].units)))
+            new_roles = get_ha_cluster_roles(
+                juju, next(iter(juju.status().apps[DATABASE_APP_NAME].units))
+            )
             logger.info(f"Cluster roles: {new_roles}")
             assert len(new_roles["primaries"]) == 1, "Should have exactly one primary"
             assert new_roles["primaries"][0] == primary, "Primary should not have changed"
             assert len(new_roles["sync_standbys"]) == 1, "New replica should become sync_standby"
 
-    verify_raft_cluster_health(juju, app_name, WATCHER_APP_NAME)
+    verify_raft_cluster_health(juju, DATABASE_APP_NAME, WATCHER_APP_NAME)
     check_writes(juju)
 
 
-@pytest.mark.abort_on_fail
-def test_primary_shutdown_with_watcher(
-    juju: jubilant.Juju, juju_continuous_writes, app_name: str
-) -> None:
+def test_primary_shutdown_with_watcher(juju: jubilant.Juju, juju_continuous_writes) -> None:
     """Test primary shutdown with watcher providing quorum.
 
     Expected behavior:
@@ -306,7 +280,7 @@ def test_primary_shutdown_with_watcher(
     start_writes(juju)
 
     # Get current cluster roles
-    any_unit = next(iter(juju.status().apps[app_name].units))
+    any_unit = next(iter(juju.status().apps[DATABASE_APP_NAME].units))
     original_roles = get_ha_cluster_roles(juju, any_unit)
     original_primary = original_roles["primaries"][0]
 
@@ -319,7 +293,7 @@ def test_primary_shutdown_with_watcher(
     else:
         # Fall back to finding the other unit manually
         original_replica = None
-        for unit in juju.status().apps[app_name].units:
+        for unit in juju.status().apps[DATABASE_APP_NAME].units:
             if unit != original_primary:
                 original_replica = unit
                 break
@@ -333,11 +307,11 @@ def test_primary_shutdown_with_watcher(
 
     # With watcher providing quorum, failover should happen automatically
     # Wait for the model to stabilize first
-    juju.wait(wait_for_apps_status(jubilant.all_active, app_name), timeout=600)
+    juju.wait(wait_for_apps_status(jubilant.all_active, DATABASE_APP_NAME), timeout=600)
 
     # Wait for the replica to be promoted to primary
     # Patroni needs time to detect leader failure and elect new leader (30-90s)
-    remaining_unit = next(iter(juju.status().apps[app_name].units))
+    remaining_unit = next(iter(juju.status().apps[DATABASE_APP_NAME].units))
     for attempt in Retrying(stop=stop_after_delay(180), wait=wait_fixed(10), reraise=True):
         with attempt:
             new_roles = get_ha_cluster_roles(juju, remaining_unit)
@@ -350,13 +324,13 @@ def test_primary_shutdown_with_watcher(
 
     # Wait for the charm to reconfigure after failover
     # This ensures the relation endpoints are updated for the test app to reconnect
-    juju.wait(wait_for_apps_status(jubilant.all_active, app_name), timeout=300)
+    juju.wait(wait_for_apps_status(jubilant.all_active, DATABASE_APP_NAME), timeout=300)
 
     # Scale back up FIRST - with synchronous_mode_strict=true, the primary cannot
     # accept writes when there's no sync_standby available. We need 2 units before
     # we can verify writes are working.
     logger.info("Scaling back up after primary shutdown")
-    juju.add_unit(app_name, num_units=1)
+    juju.add_unit(DATABASE_APP_NAME, num_units=1)
     # Wait longer for the new unit to fully join the cluster
     # The new unit needs to: start PostgreSQL, join Raft cluster, become sync_standby
     juju.wait(wait_for_apps_status(jubilant.all_active), timeout=1800)
@@ -366,7 +340,7 @@ def test_primary_shutdown_with_watcher(
     for attempt in Retrying(stop=stop_after_delay(600), wait=wait_fixed(10), reraise=True):
         with attempt:
             final_roles = get_ha_cluster_roles(
-                juju, next(iter(juju.status().apps[app_name].units))
+                juju, next(iter(juju.status().apps[DATABASE_APP_NAME].units))
             )
             logger.info(f"Final cluster roles: {final_roles}")
             assert len(final_roles["primaries"]) == 1, "Should have exactly one primary"
@@ -384,14 +358,11 @@ def test_primary_shutdown_with_watcher(
 
     # Verify writes continue on the new primary
     are_writes_increasing(juju, down_unit=original_primary)
-    verify_raft_cluster_health(juju, app_name, WATCHER_APP_NAME)
+    verify_raft_cluster_health(juju, DATABASE_APP_NAME, WATCHER_APP_NAME)
     check_writes(juju)
 
 
-@pytest.mark.abort_on_fail
-def test_watcher_shutdown_no_outage(
-    juju: jubilant.Juju, juju_continuous_writes, app_name: str
-) -> None:
+def test_watcher_shutdown_no_outage(juju: jubilant.Juju, juju_continuous_writes) -> None:
     """Test watcher shutdown - should not cause service outage.
 
     Expected behavior:
@@ -401,7 +372,7 @@ def test_watcher_shutdown_no_outage(
     start_writes(juju)
 
     # Get current cluster state
-    any_unit = next(iter(juju.status().apps[app_name].units))
+    any_unit = next(iter(juju.status().apps[DATABASE_APP_NAME].units))
     original_roles = get_ha_cluster_roles(juju, any_unit)
 
     logger.info("Removing watcher unit")
@@ -415,7 +386,7 @@ def test_watcher_shutdown_no_outage(
     are_writes_increasing(juju)
 
     # PostgreSQL cluster should remain active
-    juju.wait(wait_for_apps_status(jubilant.all_active, app_name), timeout=300)
+    juju.wait(wait_for_apps_status(jubilant.all_active, DATABASE_APP_NAME), timeout=300)
 
     # Verify cluster roles unchanged
     new_roles = get_ha_cluster_roles(juju, any_unit)
@@ -438,14 +409,13 @@ def test_watcher_shutdown_no_outage(
     # Verify the Raft cluster is properly formed with the new watcher
     # This is critical - without this verification, subsequent tests might fail
     # because the watcher is not actually participating in the Raft cluster
-    verify_raft_cluster_health(juju, app_name, WATCHER_APP_NAME)
+    verify_raft_cluster_health(juju, DATABASE_APP_NAME, WATCHER_APP_NAME)
 
     check_writes(juju)
 
 
-@pytest.mark.abort_on_fail
 def test_primary_network_isolation_with_watcher(
-    juju: jubilant.Juju, juju_continuous_writes, app_name: str
+    juju: jubilant.Juju, juju_continuous_writes
 ) -> None:
     """Test network isolation of primary with watcher.
 
@@ -457,7 +427,7 @@ def test_primary_network_isolation_with_watcher(
     start_writes(juju)
 
     # Get current cluster state
-    any_unit = next(iter(juju.status().apps[app_name].units))
+    any_unit = next(iter(juju.status().apps[DATABASE_APP_NAME].units))
     original_roles = get_ha_cluster_roles(juju, any_unit)
     primary = original_roles["primaries"][0]
     replica = original_roles["sync_standbys"][0]
@@ -465,7 +435,7 @@ def test_primary_network_isolation_with_watcher(
     # Get primary machine name for network manipulation
     model_status = juju.status()
     primary_unit = None
-    for unit_name, unit in model_status.apps[app_name].units.items():
+    for unit_name, unit in model_status.apps[DATABASE_APP_NAME].units.items():
         if unit_name == primary:
             primary_unit = unit
             break
@@ -485,7 +455,7 @@ def test_primary_network_isolation_with_watcher(
         new_primary = None
         for attempt in Retrying(stop=stop_after_delay(180), wait=wait_fixed(10), reraise=True):
             with attempt:
-                new_primary = get_primary_from_app(juju, app_name, down_unit=primary)
+                new_primary = get_primary_from_app(juju, DATABASE_APP_NAME, down_unit=primary)
                 logger.info(f"Current primary: {new_primary}, expected: {replica}")
                 assert new_primary == replica, (
                     f"Waiting for failover: replica {replica} should be promoted, "
@@ -501,7 +471,7 @@ def test_primary_network_isolation_with_watcher(
     # The old primary may take time to rejoin after getting a new IP address,
     # so wait only for idle agents with a longer timeout.
     with fast_forward(juju, "60s"):
-        juju.wait(lambda status: jubilant.all_agents_idle(status, app_name), timeout=900)
+        juju.wait(lambda status: jubilant.all_agents_idle(status, DATABASE_APP_NAME), timeout=900)
 
     # Wait for the old primary to rejoin as replica
     # This can take a while as it needs to recover with a new IP
@@ -520,12 +490,11 @@ def test_primary_network_isolation_with_watcher(
     # Use use_ip_from_inside=True because the old primary got a new IP after network restore
     # and Juju's cached IP may be stale
     check_writes(juju, use_ip_from_inside=True)
-    verify_raft_cluster_health(juju, app_name, WATCHER_APP_NAME)
+    verify_raft_cluster_health(juju, DATABASE_APP_NAME, WATCHER_APP_NAME)
 
 
-@pytest.mark.abort_on_fail
 def test_replica_network_isolation_with_watcher(
-    juju: jubilant.Juju, juju_continuous_writes, app_name: str
+    juju: jubilant.Juju, juju_continuous_writes
 ) -> None:
     """Test network isolation of replica with watcher.
 
@@ -542,7 +511,7 @@ def test_replica_network_isolation_with_watcher(
 
     # Get current cluster state - use use_ip_from_inside=True because the previous test
     # may have left units with stale IPs in Juju's cache after network restore
-    any_unit = next(iter(juju.status().apps[app_name].units))
+    any_unit = next(iter(juju.status().apps[DATABASE_APP_NAME].units))
     original_roles = get_ha_cluster_roles(juju, any_unit, use_ip_from_inside=True)
     primary = original_roles["primaries"][0]
     replica = original_roles["sync_standbys"][0]
@@ -550,7 +519,7 @@ def test_replica_network_isolation_with_watcher(
     # Get replica machine for network manipulation
     model_status = juju.status()
     replica_unit = None
-    for unit_name, unit in model_status.apps[app_name].units.items():
+    for unit_name, unit in model_status.apps[DATABASE_APP_NAME].units.items():
         if unit_name == replica:
             replica_unit = unit
             break
@@ -569,7 +538,7 @@ def test_replica_network_isolation_with_watcher(
 
         # Primary should remain primary (no failover should happen)
         # Raft quorum is maintained with primary + watcher (2 out of 3)
-        current_primary = get_primary_from_app(juju, app_name, down_unit=replica)
+        current_primary = get_primary_from_app(juju, DATABASE_APP_NAME, down_unit=replica)
         assert current_primary == primary, "Primary should not change during replica isolation"
         are_writes_increasing(juju, down_unit=replica)
     finally:
@@ -578,7 +547,7 @@ def test_replica_network_isolation_with_watcher(
         restore_network_for_unit_without_ip_change(replica_machine)
 
     # Wait for cluster to stabilize - replica should rejoin
-    juju.wait(wait_for_apps_status(jubilant.all_active, app_name), timeout=600)
+    juju.wait(wait_for_apps_status(jubilant.all_active, DATABASE_APP_NAME), timeout=600)
 
     # Verify cluster has a primary after restore (may or may not be the same one,
     # since Patroni can switchover during network restore/rejoin)
@@ -591,13 +560,10 @@ def test_replica_network_isolation_with_watcher(
     # Use use_ip_from_inside=True because previous tests may have caused IP changes
     are_writes_increasing(juju, use_ip_from_inside=True)
     check_writes(juju, use_ip_from_inside=True)
-    verify_raft_cluster_health(juju, app_name, WATCHER_APP_NAME)
+    verify_raft_cluster_health(juju, DATABASE_APP_NAME, WATCHER_APP_NAME)
 
 
-@pytest.mark.abort_on_fail
-def test_watcher_network_isolation(
-    juju: jubilant.Juju, juju_continuous_writes, app_name: str
-) -> None:
+def test_watcher_network_isolation(juju: jubilant.Juju, juju_continuous_writes) -> None:
     """Test network isolation of watcher.
 
     Expected behavior:
@@ -613,7 +579,7 @@ def test_watcher_network_isolation(
 
     # Get current cluster state - use use_ip_from_inside=True because previous tests
     # may have left units with stale IPs in Juju's cache after network manipulation
-    any_unit = next(iter(juju.status().apps[app_name].units))
+    any_unit = next(iter(juju.status().apps[DATABASE_APP_NAME].units))
     original_roles = get_ha_cluster_roles(juju, any_unit, use_ip_from_inside=True)
 
     logger.info(f"Isolating watcher network: {watcher_machine}")
@@ -636,14 +602,13 @@ def test_watcher_network_isolation(
 
     # Wait for full recovery
     juju.wait(wait_for_apps_status(jubilant.all_active), timeout=600)
-    verify_raft_cluster_health(juju, app_name, WATCHER_APP_NAME)
+    verify_raft_cluster_health(juju, DATABASE_APP_NAME, WATCHER_APP_NAME)
 
     # Use use_ip_from_inside=True because the watcher got a new IP after network restore
     check_writes(juju, use_ip_from_inside=True)
 
 
-@pytest.mark.abort_on_fail
-def test_multi_cluster_watcher(juju: jubilant.Juju, charm, app_name: str) -> None:
+def test_multi_cluster_watcher(juju: jubilant.Juju, charm) -> None:
     """Verify that a single watcher can monitor multiple PostgreSQL clusters.
 
     The watcher relation no longer has limit: 1, so the watcher can relate
@@ -664,14 +629,16 @@ def test_multi_cluster_watcher(juju: jubilant.Juju, charm, app_name: str) -> Non
             # Wait for the watcher to connect to both clusters
             juju.wait(
                 wait_for_apps_status(
-                    jubilant.all_active, app_name, SECOND_PG_APP_NAME, WATCHER_APP_NAME
+                    jubilant.all_active, DATABASE_APP_NAME, SECOND_PG_APP_NAME, WATCHER_APP_NAME
                 ),
                 timeout=600,
             )
 
             # Verify both Raft clusters have the watcher as a member
             # Check first cluster
-            verify_raft_cluster_health(juju, app_name, WATCHER_APP_NAME, expected_members=3)
+            verify_raft_cluster_health(
+                juju, DATABASE_APP_NAME, WATCHER_APP_NAME, expected_members=3
+            )
             # Check second cluster
             verify_raft_cluster_health(
                 juju, SECOND_PG_APP_NAME, WATCHER_APP_NAME, expected_members=3
@@ -689,11 +656,12 @@ def test_multi_cluster_watcher(juju: jubilant.Juju, charm, app_name: str) -> Non
             )
 
     # Verify original watcher is still healthy after removing the second cluster
-    juju.wait(wait_for_apps_status(jubilant.all_active, app_name, WATCHER_APP_NAME), timeout=300)
+    juju.wait(
+        wait_for_apps_status(jubilant.all_active, DATABASE_APP_NAME, WATCHER_APP_NAME), timeout=300
+    )
 
 
-@pytest.mark.abort_on_fail
-def test_watcher_production_profile_az_blocked(juju: jubilant.Juju, charm, app_name: str) -> None:
+def test_watcher_production_profile_az_blocked(juju: jubilant.Juju, charm) -> None:
     """Test watcher with profile=production blocks on AZ co-location.
 
     When all units are in the same availability zone (common on single-host
@@ -734,7 +702,7 @@ def test_watcher_production_profile_az_blocked(juju: jubilant.Juju, charm, app_n
         juju.wait(lambda status: jubilant.all_agents_idle(status, production_watcher), timeout=600)
 
         # Relate to the existing PostgreSQL cluster
-        juju.integrate(f"{app_name}:watcher-offer", f"{production_watcher}:watcher")
+        juju.integrate(f"{DATABASE_APP_NAME}:watcher-offer", f"{production_watcher}:watcher")
 
         # Wait for the watcher to settle (it may block or go active depending on AZ)
         with fast_forward(juju):
@@ -782,7 +750,8 @@ def test_watcher_production_profile_az_blocked(juju: jubilant.Juju, charm, app_n
             config={"profile": "testing"},
         )
         juju.wait(lambda status: jubilant.all_agents_idle(status, WATCHER_APP_NAME), timeout=600)
-        juju.integrate(f"{app_name}:watcher-offer", f"{WATCHER_APP_NAME}:watcher")
+        juju.integrate(f"{DATABASE_APP_NAME}:watcher-offer", f"{WATCHER_APP_NAME}:watcher")
         juju.wait(
-            wait_for_apps_status(jubilant.all_active, app_name, WATCHER_APP_NAME), timeout=600
+            wait_for_apps_status(jubilant.all_active, DATABASE_APP_NAME, WATCHER_APP_NAME),
+            timeout=600,
         )
