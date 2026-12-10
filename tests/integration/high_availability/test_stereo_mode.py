@@ -22,10 +22,7 @@ import pytest
 from pysyncobj.utility import TcpUtility
 from single_kernel_postgresql.config.literals import RAFT_PARTNER_PREFIX
 from tenacity import Retrying, stop_after_delay, wait_fixed
-from yaml import safe_load
-
-from ..helpers import APPLICATION_NAME, DATABASE_APP_NAME, fast_forward, wait_for_apps_status
-from .high_availability_helpers_new import (
+from tests.integration.charm.helpers import (
     are_writes_increasing,
     check_writes,
     cut_network_from_unit,
@@ -37,10 +34,12 @@ from .high_availability_helpers_new import (
     restore_network_for_unit_without_ip_change,
     stop_machine,
 )
+from yaml import safe_load
+
+from ..helpers import APPLICATION_NAME, DATABASE_APP_NAME, fast_forward, wait_for_apps_status
 
 WATCHER_APP_NAME = "postgresql-watcher"
 SECOND_PG_APP_NAME = "postgresql-b"
-
 
 # Jubilant's remove_unit API does not expose libjuju's max_wait=1500/300.
 # Keep the original force/storage policy and subsequent waits without inventing
@@ -172,7 +171,7 @@ def test_build_and_deploy_stereo_mode(juju: jubilant.Juju, charm, app_name: str)
         logger.info("Deploying PostgreSQL charm with 2 units...")
         juju.deploy(
             DATABASE_APP_NAME,
-            application_name=DATABASE_APP_NAME,
+            app=DATABASE_APP_NAME,
             num_units=2,
             channel="16/edge",
             config={"profile": "testing", "synchronous-mode-strict": False},
@@ -181,7 +180,7 @@ def test_build_and_deploy_stereo_mode(juju: jubilant.Juju, charm, app_name: str)
         logger.info("Deploying watcher (same charm, role=watcher)...")
         juju.deploy(
             charm,
-            application_name=WATCHER_APP_NAME,
+            app=WATCHER_APP_NAME,
             num_units=1,
             config={"profile": "testing"},
         )
@@ -195,7 +194,7 @@ def test_build_and_deploy_stereo_mode(juju: jubilant.Juju, charm, app_name: str)
         logger.info("Deploying second PostgreSQL cluster for multi-cluster watcher test")
         juju.deploy(
             DATABASE_APP_NAME,
-            application_name=SECOND_PG_APP_NAME,
+            app=SECOND_PG_APP_NAME,
             num_units=2,
             channel="16/edge",
             config={"profile": "testing", "synchronous-mode-strict": False},
@@ -723,10 +722,9 @@ def test_watcher_production_profile_az_blocked(juju: jubilant.Juju, charm, app_n
         # Deploy a production-profile watcher
         logger.info("Deploying watcher with profile=production")
         juju.deploy(
-            WATCHER_APP_NAME,
+            charm,
             app=production_watcher,
             num_units=1,
-            channel="16/edge",
             config={"profile": "production"},
         )
 
@@ -776,10 +774,9 @@ def test_watcher_production_profile_az_blocked(juju: jubilant.Juju, charm, app_n
         # Restore the original testing watcher
         logger.info("Restoring original testing watcher")
         juju.deploy(
-            WATCHER_APP_NAME,
+            charm,
             app=WATCHER_APP_NAME,
             num_units=1,
-            channel="16/edge",
             config={"profile": "testing"},
         )
         juju.wait(lambda status: jubilant.all_agents_idle(status, WATCHER_APP_NAME), timeout=600)
