@@ -22,7 +22,11 @@ import pytest
 from pysyncobj.utility import TcpUtility
 from single_kernel_postgresql.config.literals import RAFT_PARTNER_PREFIX
 from tenacity import Retrying, stop_after_delay, wait_fixed
-from tests.integration.charm.helpers import (
+from yaml import safe_load
+
+from ..helpers import (
+    APPLICATION_NAME,
+    DATABASE_APP_NAME,
     are_writes_increasing,
     check_writes,
     cut_network_from_unit,
@@ -34,9 +38,7 @@ from tests.integration.charm.helpers import (
     restore_network_for_unit_without_ip_change,
     stop_machine,
 )
-from yaml import safe_load
-
-from ..helpers import APPLICATION_NAME, DATABASE_APP_NAME, fast_forward, wait_for_apps_status
+from ..helpers.juju import fast_forward, wait_for_apps_status
 
 WATCHER_APP_NAME = "postgresql-watcher"
 SECOND_PG_APP_NAME = "postgresql-b"
