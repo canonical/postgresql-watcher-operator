@@ -10,6 +10,24 @@ from . import architecture
 logger = logging.getLogger(__name__)
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--controller",
+        action="store",
+        help="Juju controller to use; defaults to the current controller.",
+    )
+    parser.addoption(
+        "--model",
+        action="store",
+        help="Juju model to use; defaults to a temporary model for each test module.",
+    )
+    parser.addoption(
+        "--keep-models",
+        action="store_true",
+        help="Keep temporary models after the tests.",
+    )
+
+
 @pytest.fixture(scope="session")
 def charm():
     # Return str instead of pathlib.Path since python-libjuju's model.deploy(), juju deploy, and
