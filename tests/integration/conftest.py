@@ -4,8 +4,10 @@ import logging
 
 import jubilant
 import pytest
+from tenacity import Retrying, stop_after_delay, wait_fixed
 
 from . import architecture
+from .helpers import APPLICATION_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -51,3 +53,14 @@ def juju(request: pytest.FixtureRequest):
     else:
         with jubilant.temp_model(keep=keep_models) as juju:
             yield juju
+
+
+@pytest.fixture()
+def juju_continuous_writes(juju: jubilant.Juju) -> None:
+    """Clear continuous writes at the end, like the async HA fixture."""
+    yield
+    for attempt in Retrying(stop=stop_after_delay(60 * 5), wait=wait_fixed(3), reraise=True):
+        with attempt:
+            unit = next(iter(juju.status().apps[APPLICATION_NAME].units))
+            action = juju.run(unit, "clear-continuous-writes")
+            assert action.results["result"] == "True", "Unable to clear up continuous_writes table"
