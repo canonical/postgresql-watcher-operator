@@ -112,6 +112,7 @@ def are_writes_increasing(
     down_unit: str | list[str] | None = None,
     use_ip_from_inside: bool = False,
     extra_model: Juju | None = None,
+    app_name: str = DATABASE_APP_NAME,
 ) -> None:
     """Verify writes increase with the original retries and down-unit handling."""
     if juju.status().model.type != "caas":
@@ -121,6 +122,7 @@ def are_writes_increasing(
             down_unit=down_units[0],
             use_ip_from_inside=use_ip_from_inside,
             extra_model=extra_model,
+            app_name=app_name,
         )
         logger.info(f"Initial writes {writes}")
         for attempt in Retrying(stop=stop_after_delay(60 * 3), wait=wait_fixed(3), reraise=True):
@@ -130,6 +132,7 @@ def are_writes_increasing(
                     down_unit=down_units[0],
                     use_ip_from_inside=use_ip_from_inside,
                     extra_model=extra_model,
+                    app_name=app_name,
                 )
                 logger.info(f"Retry writes {more_writes}")
                 for member, count in writes.items():
@@ -146,9 +149,10 @@ def count_writes(
     down_unit: str | None = None,
     use_ip_from_inside: bool = False,
     extra_model: Juju | None = None,
+    app_name: str = DATABASE_APP_NAME,
 ) -> tuple[dict[str, int], dict[str, int]]:
     """Count writes, retaining the HA model selection and member exclusions."""
-    app = get_postgresql_app_name(juju)
+    app = app_name
     password = get_password(juju, app)
     members = []
     for model in [juju, extra_model]:
@@ -254,13 +258,17 @@ def check_writes(
     juju: Juju,
     use_ip_from_inside: bool = False,
     extra_model: Juju | None = None,
+    app_name: str = DATABASE_APP_NAME,
 ) -> int:
     """Compare the test-app's final count with each member, using the original retries."""
     total_expected_writes = stop_continuous_writes(juju)
     for attempt in Retrying(stop=stop_after_attempt(3), wait=wait_fixed(5), reraise=True):
         with attempt:
             actual_writes, max_number_written = count_writes(
-                juju, use_ip_from_inside=use_ip_from_inside, extra_model=extra_model
+                juju,
+                use_ip_from_inside=use_ip_from_inside,
+                extra_model=extra_model,
+                app_name=app_name,
             )
             for member, count in actual_writes.items():
                 logger.info(
