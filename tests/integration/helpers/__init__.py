@@ -283,7 +283,7 @@ def check_writes(
 
 def stop_continuous_writes(juju: Juju) -> int:
     """Stop continuous writes and return the last written value."""
-    unit = next(iter(juju.status().apps[DATABASE_APP_NAME].units))
+    unit = next(iter(juju.status().apps[APPLICATION_NAME].units))
     action = juju.run(unit, "stop-continuous-writes")
     return int(action.results["writes"])
 
